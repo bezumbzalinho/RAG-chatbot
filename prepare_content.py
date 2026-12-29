@@ -1,12 +1,11 @@
-import sys
-import gc
-from c_03_database_connect_embeddings import get_psql_session, TextEmbedding
-from c_05_pull_db_content import search_embeddings, get_surrounding_sentences
-from sentence_transformers import SentenceTransformer
+from sys import argv
+from ollama import embed
+from database_connect_embeddings import get_psql_session, TextEmbedding
+from pull_db_content import search_embeddings, get_surrounding_sentences
 
-LIMIT = 5
+LIMIT = 10
 
-# Identify how many search results till we have 5 matches that generate non-overlapping windows.
+# Identify how many search results till we have 10 matches that generate non-overlapping windows.
 
 # Check if a matches context window overlaps with another matches context window.
 def is_unique_to_window(existing_matches, current_match, group_window_size=5):
@@ -120,10 +119,7 @@ def get_surrounding_sentences(entry_ids, file_names, group_window_size, session)
 def search_by_query(query, num_matches=5, group_window_size=5):
 
     session = get_psql_session()
-    model = SentenceTransformer('SFR-Embedding-Mistral', device='cpu')
-    query_embedding = model.encode(query)
-    del model
-    gc.collect()
+    query_embedding = embed(model="qwen3-embedding:0.6b", input=query)["embeddings"][0]
 
     search_results = search_embeddings(query_embedding, session=session, limit=num_matches * (2*group_window_size + 1) )
     filtered_matches = get_filtered_matches(search_results)
@@ -138,10 +134,10 @@ if __name__=="__main__":
 
     query = "Tell me about children's rights in Germany."
     
-    if len(sys.argv) > 1:
-        query = sys.argv[1]
+    if len(argv) > 1:
+        query = argv[1]
 
     context = search_by_query(query)
 
     for i in context:
-        print(i, "\n")
+        print(i, end="\n\n")

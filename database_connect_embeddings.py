@@ -1,19 +1,29 @@
+from dotenv import load_dotenv
+import os
 from sqlalchemy import create_engine, Column, Integer, String
 from sqlalchemy.orm import sessionmaker, declarative_base
 from pgvector.sqlalchemy import Vector
+
+load_dotenv(".env", override=True)
+
+db_host = os.getenv("PG_HOST", "localhost")
+db_port = os.getenv("PG_PORT", "5432")
+db_user = os.getenv("PG_USER", "postgres")
+db_password = os.getenv("PG_PASSWORD", "")
+db_name = os.getenv("PG_DB", "rag_linkedin_db")
+
+connection_url = f"postgresql+psycopg2://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}"
 
 Base = declarative_base()
 
 # Connect to PostgreSQL                                                                                                                                                                                                                     
 def get_psql_session():
-    engine = create_engine('postgresql://postgres:postgres@localhost/text_embeddings')
+    engine = create_engine(connection_url)
     Base.metadata.create_all(engine)
 
-    # Create a session                                                                                                                                                                                                                      
+    # Create a session
     Session = sessionmaker(bind=engine)
     return Session()
-
-print(get_psql_session())
 
 class TextEmbedding(Base):
     __tablename__ = 'text_embeddings'

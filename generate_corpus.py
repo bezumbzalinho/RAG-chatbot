@@ -1,105 +1,91 @@
+
 import os
 import re
-import time
 import requests
+import time
 
+API_URL = "https://en.wikipedia.org/w/api.php"
 
-def sanitize_filename(input_string):
-    return re.sub(r'[^a-zA-Z0-9]', '_', input_string)
+session = requests.Session()
+session.headers.update({
+    "User-Agent": "RAGChatbot/1.0 (email@example.com)"
+})
 
+# Search for articles
+def search_articles(query, limit=1000):
+    response = session.get(
+        API_URL,
+        params={
+            "action": "query",
+            "list": "search",
+            "srsearch": query,
+            "srlimit": limit,
+            "format": "json"
+        },
+        timeout=30
+    )
 
-def generate_corpus(
-    search_term="human rights",
-    num_articles=1000,
-    output_dir="all_articles"
-):
-    os.makedirs(output_dir, exist_ok=True)
+    response.raise_for_status()
 
-    session = requests.Session()
+    return [
+        item["title"]
+        for item in response.json()["query"]["search"]
+    ]
 
-    # Identify ourselves to the Wikipedia API
-    session.headers.update({
-        "User-Agent": "RAGCorpusGenerator/1.0 (Python requests)"
-    })
+# Retrieve article content
+def get_article(title):
+    response = session.get(
+        API_URL,
+        params={
+            "action": "query",
+            "prop": "extracts",
+            "explaintext": 1,
+            "titles": title,
+            "format": "json"
+        },
+        timeout=30
+    )
 
-    base_url = "https://en.wikipedia.org/w/api.php"
+    response.raise_for_status()
 
-    articles = []
+    pages = response.json()["query"]["pages"]
+    page = next(iter(pages.values()))
 
-    # Search Wikipedia
-    search_params = {
-        "action": "query",
-        "list": "search",
-        "srsearch": search_term,
-        "srlimit": num_articles,
-        "format": "json"
-    }
+    return page["title"], page.get("extract", "")
 
+# Directory to store articles
+output_dir = "all_articles"
+os.makedirs(output_dir, exist_ok=True)
+
+# Sanitize filenames
+def sanitize_filename(filename):
+    return re.sub(r'[\\/:*?"<>| ]', '_', filename)
+
+# Search Wikipedia
+search_results = search_articles("Human Rights", 500)
+
+print(f"Found {len(search_results)} articles.")
+
+# Download and save articles
+for article in search_results:
     try:
-        response = session.get(
-            base_url,
-            params=search_params,
-            timeout=50
-        )
-        response.raise_for_status()
+        title, content = get_article(article)
 
-        search_results = response.json()["query"]["search"]
-
-    except (requests.RequestException, ValueError, KeyError) as e:
-        print(f"Error searching Wikipedia: {e}")
-        return
-
-    # Retrieve article content
-    for i, result in enumerate(search_results, 1):
-
-        title = result["title"]
-
-        try:
-            page_params = {
-                "action": "query",
-                "prop": "extracts",
-                "explaintext": True,
-                "titles": title,
-                "format": "json"
-            }
-
-            response = session.get(
-                base_url,
-                params=page_params,
-                timeout=30
-            )
-            response.raise_for_status()
-
-            pages = response.json()["query"]["pages"]
-
-            page = next(iter(pages.values()))
-            content = page.get("extract", "")
-
-            if not content:
-                print(f"Skipping empty article: {title}")
-                continue
-
-            articles.append((title, content))
-
-            # Save article
-            sanitized = sanitize_filename(title)
-            filename = f"{sanitized}.txt"
-            filepath = os.path.join(output_dir, filename)
-
-            with open(filepath, "w", encoding="utf-8") as f:
-                f.write(content)
-
-            print(f"[{i}/{len(search_results)}] Saved: {title}")
-
-            # Avoid sending requests too frequently
-            time.sleep(10) if i % 10 == 0 else time.sleep(1)
-
-        except (requests.RequestException, ValueError, KeyError) as e:
-            print(f"Error processing '{title}': {e}")
+        if not content.strip():
+            print(f"Empty article: {title}")
             continue
 
-    print(f"\nCompleted! Saved {len(articles)} articles!")
+        sanitized_title = sanitize_filename(title)
+        file_path = os.path.join(output_dir, f"{sanitized_title}.txt")
 
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(content)
 
-if __name__ == "__main__":
-    generate_corpus()
+        print(f"Article '{title}' saved.")
+
+        time.sleep(0.5)
+
+    except Exception as e:
+        print(f"Error with article '{article}': {e}")
+
+print(f"Articles saved in '{output_dir}'.")

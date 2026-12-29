@@ -1,10 +1,12 @@
-import sys
+from sys import argv
 from prepare_content import search_by_query
 from ollama import chat
 
-query = "Is the Dominican Republic a member of the United Nations?"
-if len(sys.argv) > 1:
-    query = sys.argv[1]
+query = "Is Portugal a member of the United Nations?"
+if len(argv) > 1:
+    query = argv[1]
+else:
+    print("No query provided. Using default query: '{}'".format(query))
 
 context = search_by_query(query)
 
@@ -13,7 +15,7 @@ prompt = f"<|content_start>{context} \
 
 # print(f"Prompt: {prompt}")
 
-response = chat(model='qwen3:0.6b', messages=[
+response = chat(model='rag-qwen3-0.6b', messages=[
   {
     'role': 'user',
     'content': prompt,
